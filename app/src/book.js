@@ -1,4 +1,4 @@
-import { DurableObject } from 'cloudflare:workers'; import { People, record, shopName, DAY } from '../../rules/rules.js'; import { last4, badText } from './words.js';
+import { DurableObject } from 'cloudflare:workers'; import { People, record, shopName, mayPost, onMarket, DAY } from '../../rules/rules.js'; import { last4, badText } from './words.js';
 export const book = env => env.BOOK.get(env.BOOK.idFromName('all'));
 const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''), key32 = () => hex(crypto.getRandomValues(new Uint8Array(16))), hash = async s => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('perigon:' + s))), no = why => ({ ok: false, why }), isKey = k => /^[a-f0-9]{32}$/.test(k || '');
 const PAIR_MINUTES = 10, PHONES = 6;
@@ -13,7 +13,12 @@ export class Book extends DurableObject {
       CREATE TABLE IF NOT EXISTS pair (hash TEXT PRIMARY KEY, name TEXT, until INTEGER);
       CREATE TABLE IF NOT EXISTS paid (id TEXT PRIMARY KEY, name TEXT, json TEXT);
       CREATE TABLE IF NOT EXISTS deal (id TEXT PRIMARY KEY, seller TEXT, buyer TEXT, json TEXT);
-      CREATE INDEX IF NOT EXISTS deal_seller ON deal (seller);`);
+      CREATE INDEX IF NOT EXISTS deal_seller ON deal (seller);
+      CREATE TABLE IF NOT EXISTS item (id TEXT PRIMARY KEY, seller TEXT, filmed INTEGER, json TEXT);
+      CREATE INDEX IF NOT EXISTS item_filmed ON item (filmed);
+      CREATE TABLE IF NOT EXISTS report (item TEXT, device TEXT, PRIMARY KEY (item, device));
+      CREATE TABLE IF NOT EXISTS inbox (id TEXT PRIMARY KEY, seller TEXT, at INTEGER, state TEXT, json TEXT);
+      CREATE INDEX IF NOT EXISTS inbox_seller ON inbox (seller, at);`);
   }
   one(q, ...v) { return this.sql.exec(q, ...v).toArray()[0] || null; }
   get(name) { const r = this.one('SELECT json FROM person WHERE name = ?', name); return r ? JSON.parse(r.json) : null; }
@@ -35,9 +40,24 @@ export class Book extends DurableObject {
     const p = this.get(String(name).toLowerCase()), now = Date.now(); if (!p) return null; const all = this.deals(p.name), rec = record(all, p.name, now), counted = all.filter(d => d.checked && d.accepted && d.buyer !== p.name && d.problem && !d.problem.settled && now - d.problem.at >= 48 * 3600000);
     return { name: p.name, username: p.username, shop: p.shop || '', joined: p.joined, tickUntil: p.tickUntil, tickSince: p.tickSince || 0, walletAt: p.walletAt, record: rec, problems: counted.slice(-5).map(d => ({ at: d.problem.at, text: d.problem.text, reply: d.problem.reply || '' })) };
   }
+  // ---------- The market ----------
+  items(where = '', ...v) { const now = Date.now(); return this.sql.exec(`SELECT json FROM item WHERE filmed > ? ${where} ORDER BY filmed DESC LIMIT 300`, now - DAY, ...v).toArray().map(r => JSON.parse(r.json)).filter(i => onMarket(i, now)); }
+  async mayPost(key) { const p = await this.who(key); return { why: mayPost(p, p ? this.items('AND seller = ?', p.name).length : 0, Date.now()), person: p }; }
+  addItem(i) { const p = this.get(i.seller), why = mayPost(p, this.items('AND seller = ?', i.seller).length, Date.now()); if (why) return no(why); this.sql.exec('INSERT OR REPLACE INTO item VALUES (?, ?, ?, ?)', i.id, i.seller, i.filmed, JSON.stringify({ ...i, reports: 0 })); return { ok: true }; }
+  dropItem(id) { this.sql.exec('DELETE FROM item WHERE id = ?', id); this.sql.exec('DELETE FROM report WHERE item = ?', id); }
+  async takeDown(key, id) { const p = await this.who(key), r = p && this.one('SELECT json FROM item WHERE id = ? AND seller = ?', id, p.name); if (!r) return no('gone'); this.sql.exec('UPDATE item SET json = ? WHERE id = ?', JSON.stringify({ ...JSON.parse(r.json), removed: true }), id); return { ok: true }; }
+  // One phone counts once. The seller cannot see who said it.
+  report(id, device) { const r = this.one('SELECT json FROM item WHERE id = ?', id); if (!r) return no('gone'); this.sql.exec('INSERT OR IGNORE INTO report VALUES (?, ?)', id, device); const i = JSON.parse(r.json); i.reports = this.one('SELECT COUNT(*) n FROM report WHERE item = ?', id).n; this.sql.exec('UPDATE item SET json = ? WHERE id = ?', JSON.stringify(i), id); return { ok: true }; }
+  short(name, seen = new Map()) { if (!seen.has(name)) { const c = this.card(name); seen.set(name, c && { username: c.username, shop: c.shop, mark: c.tickUntil > Date.now(), deals: c.record.checked + c.record.others, problems: c.record.problems }); } return seen.get(name); }
+  face({ id, item, amount, cat, place, filmed, until, pictures, cover, seller }, seen) { return { id, item, amount, cat, place, filmed, until, pictures, cover, seller: this.short(seller, seen) }; }
+  market({ cat, q, seller }) { const w = String(q || '').toLowerCase().split(/\s+/).filter(Boolean).slice(0, 6), seen = new Map(); return { ok: true, now: Date.now(), items: this.items().filter(i => (!cat || i.cat === cat) && (!seller || i.seller === seller) && w.every(x => `${i.item} ${i.place} ${i.note}`.toLowerCase().includes(x))).slice(0, 60).map(i => this.face(i, seen)) }; }
+  item(id) { const r = this.one('SELECT json FROM item WHERE id = ?', id), i = r && JSON.parse(r.json); return i && onMarket(i, Date.now()) ? { ok: true, now: Date.now(), ...this.face(i), note: i.note, code: i.code, name: i.seller } : no('gone'); }
+  // Requests made to a seller by name wait here, so nobody has to send a link.
+  ring(x) { this.sql.exec('INSERT OR REPLACE INTO inbox VALUES (?, ?, ?, ?, ?)', x.id, x.seller, Date.now(), 'new', JSON.stringify(x)); this.sql.exec('DELETE FROM inbox WHERE at < ?', Date.now() - 8 * DAY); }
+  turn(id, state) { this.sql.exec('UPDATE inbox SET state = ? WHERE id = ?', state, id); }
   async me(key) {
     const p = await this.who(key); if (!p) return no('signed-out'); const deals = this.deals(p.name).sort((a, b) => b.accepted - a.accepted).slice(0, 40).map(({ id, item, amount, cur, by, accepted, done, problem }) => ({ id, item, amount, cur, by, accepted, done, problem }));
-    return { ok: true, now: Date.now(), ...this.card(p.name), wallet: p.wallet ? p.wallet.slice(0, 6) + '…' : '', digits: p.digits || '', handle: p.handle || '', browsers: this.one('SELECT COUNT(*) n FROM device WHERE name = ?', p.name).n, deals };
+    return { ok: true, now: Date.now(), ...this.card(p.name), items: this.items('AND seller = ?', p.name).map(i => this.face(i)), inbox: this.sql.exec("SELECT at, state, json FROM inbox WHERE seller = ? AND (state = 'deal' OR state = 'new' AND (json LIKE '%\"kind\":\"deal\"%' OR at > ?)) ORDER BY at DESC LIMIT 40", p.name, Date.now() - DAY).toArray().map(r => ({ ...JSON.parse(r.json), at: r.at, state: r.state })), wallet: p.wallet ? p.wallet.slice(0, 6) + '…' : '', digits: p.digits || '', handle: p.handle || '', browsers: this.one('SELECT COUNT(*) n FROM device WHERE name = ?', p.name).n, deals };
   }
   setContact(name, typed) { const p = this.get(name), v = last4(typed), kind = v.startsWith('@') ? 'handle' : 'digits'; if (!p || !(kind === 'handle' ? /^@[a-z0-9._]*[a-z0-9][a-z0-9._]*$/i.test(v) : /^\d{4}$/.test(v))) return no('contact'); if (p[kind] !== v) { p[kind] = v; p[kind + 'At'] = Date.now(); this.put(p); } return { ok: true }; }
   async profile(key, { shop, digits, handle }) {
@@ -51,7 +71,7 @@ export class Book extends DurableObject {
   async out(key, others) { const w = await this.who(key); if (!w) return { ok: true }; const h = await hash(key); this.sql.exec(others ? 'DELETE FROM device WHERE name = ? AND hash <> ?' : 'DELETE FROM device WHERE name = ? AND hash = ?', w.name, h); this.sql.exec('DELETE FROM pair WHERE name = ?', w.name); return { ok: true }; }
   // Deletes everything about a person. An unfinished deal and the name and wallet it belongs to stay, or a cheat could wipe a bad record.
   async forget(key) {
-    const w = await this.who(key); if (!w) return no('signed-out'); const p = this.get(w.name), r = record(this.deals(p.name), p.name, Date.now()), stays = r.problems + r.open > 0; this.sql.exec('DELETE FROM device WHERE name = ?', p.name); this.sql.exec('DELETE FROM pair WHERE name = ?', p.name);
+    const w = await this.who(key); if (!w) return no('signed-out'); const p = this.get(w.name), r = record(this.deals(p.name), p.name, Date.now()), stays = r.problems + r.open > 0; this.sql.exec('DELETE FROM device WHERE name = ?', p.name); this.sql.exec('DELETE FROM pair WHERE name = ?', p.name); this.sql.exec('DELETE FROM item WHERE seller = ?', p.name); this.sql.exec('DELETE FROM inbox WHERE seller = ?', p.name);
     if (stays) this.put({ name: p.name, username: p.username, uids: p.uids, wallet: p.wallet, walletAt: p.walletAt, tickUntil: 0, joined: p.joined }); else for (const t of ['person', 'wallet']) this.sql.exec(`DELETE FROM ${t} WHERE name = ?`, p.name); if (!stays) this.sql.exec('DELETE FROM deal WHERE seller = ?', p.name); return { ok: true, stays };
   }
   // Asked before a person pays, when Pi already tells us the wallet, so nobody pays for a mark they cannot get.

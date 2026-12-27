@@ -125,6 +125,14 @@ export function verdict(ask, ans, viewer, rec, now) {
   return { level: 'known', say: 'live-and-checked', notes };
 }
 
+// --- 9. The market. A film is on it for one day, so nothing old can stay. ---
+// A seller without the mark may have one item up. The mark allows ten. Two buyers who find no code on the paper take an item down.
+export const ITEM_HOURS = 24, ITEMS_FREE = 1, ITEMS_MARK = 10, REPORTS = 2;
+export const itemUntil = filmed => filmed + ITEM_HOURS * 3600000;
+export const mayPost = (person, up, now) => !person ? 'signed-out' : up >= (person.tickUntil > now ? ITEMS_MARK : ITEMS_FREE) ? person.tickUntil > now ? 'ten-items' : 'one-item' : '';
+// it: { filmed, until, live, reports, removed }
+export const onMarket = (it, now) => !!it && it.live === '' && !it.removed && it.reports < REPORTS && now >= it.filmed && now < Math.min(it.until, itemUntil(it.filmed));
+
 // --- 8. Names people type. No fake ticks, no pretending to be a bank or to be us. ---
 const TICKS = /[\u2705\u2713\u2714\u{1F5F8}\u{1F535}\u{1F539}\u2611\u{1F6E1}\u{1F3C5}\u{1F396}\uFE0F]/gu;
 export function shopName(s) {

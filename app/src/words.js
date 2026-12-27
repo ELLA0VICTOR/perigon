@@ -5,4 +5,5 @@ export function badText(s) { const flat = s.toLowerCase().replace(/[0@]/g, 'o').
 // Only the last 4 digits or the @name are kept, never a whole phone number.
 export const last4 = s => { const t = tidy(s, 40); return t.startsWith('@') ? t : t.replace(/\D/g, '').slice(-4); };
 export const CURS = ['NGN', 'GHS', 'KES', 'ZAR', 'USD', 'EUR', 'GBP', 'INR', 'PHP', 'VND', 'IDR', 'Pi'];
+export const CATS = ['phones', 'fashion', 'home', 'electronics', 'beauty', 'other'];
 export const SHOWS = { spoon: 'Put a spoon beside it', on: 'Switch it on', sides: 'Show the sides and the back', room: 'Show the room and the window' };

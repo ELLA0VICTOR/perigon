@@ -1,8 +1,8 @@
 // A pretend Pi server and chain, for this computer only. It lets the payment and sign-in screens run with no real Pi.
 // Run: node test/pretend-pi.mjs <port>. A sign-in is "tok-<name>-<n>": every new n is a new user number for the same username,
-// like a removed permission. The person called "thief" pays from adaobi's wallet.
+// like a removed permission. "thief" with any ending pays from the wallet of "adaobi" with the same ending.
 import { createServer } from 'node:http';
-const APP = 'G' + 'B'.repeat(55), pays = new Map(), wallet = n => 'G' + Buffer.from(n === 'thief' ? 'adaobi' : n).toString('hex').toUpperCase().replace(/[018 9]/g, 'X').padEnd(55, 'A').slice(0, 55), uid = (n, k) => `${Buffer.from(n).toString('hex').padEnd(8, 'a').slice(0, 8)}-1111-4222-8333-${String(k).padStart(12, '4')}`;
+const APP = 'G' + 'B'.repeat(55), pays = new Map(), wallet = n => 'G' + Buffer.from(n.startsWith('thief') ? 'adaobi' + n.slice(5) : n).toString('hex').toUpperCase().replace(/[018 9]/g, 'X').padEnd(55, 'A').slice(0, 55), uid = (n, k) => `${Buffer.from(n).toString('hex').padEnd(8, 'a').slice(0, 8)}-1111-4222-8333-${String(k).padStart(12, '4')}`;
 createServer(async (q, s) => {
   let b = ''; for await (const x of q) b += x; const send = (o, c = 200) => { s.writeHead(c, { 'content-type': 'application/json' }); s.end(JSON.stringify(o)); }, u = q.url.split('?')[0]; let m;
   if (u === '/me') { m = q.headers.authorization?.match(/tok-([a-z]+)-(\d+)/); return m ? send({ uid: uid(m[1], m[2]), username: m[1] }) : send({}, 401); }

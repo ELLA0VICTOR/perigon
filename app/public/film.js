@@ -10,7 +10,14 @@ export function player(node, count, set, label) {
   clearInterval(playing); let n = 0, still = matchMedia('(prefers-reduced-motion:reduce)').matches; const bar = el('input', { type: 'range', min: 0, max: count - 1, value: 0 }), b = el('button', { type: 'button', className: 'plain' }); bar.setAttribute('aria-label', 'Move through the film');
   const paint = () => { b.replaceChildren(icon(still ? 'play' : 'pause')); b.setAttribute('aria-label', still ? 'Play' : 'Pause'); }, go = x => { n = x; bar.value = n; bar.style.setProperty('--at', n / (count - 1) * 100 + '%'); set(n); }, toggle = () => { still = !still; paint(); };
   b.onclick = node.onclick = toggle; bar.oninput = () => { still = true; paint(); go(+bar.value); }; const me = playing = setInterval(() => { if (!node.isConnected) { clearInterval(me); return; } if (!still && !document.hidden) go((n + 1) % count); }, 1000 / 6); paint(); go(0);
-  return el('figure', { className: 'film' }, el('div', { className: 'screen' }, node, label && el('span', { className: 'tag', textContent: label })), el('div', { className: 'bar' }, b, bar));
+  const box = el('div', { className: 'screen' }), fit = () => { const w = node.naturalWidth || node.width, h = node.naturalHeight || node.height; if (w && h) box.style.setProperty('--r', w / h); }; node.addEventListener('load', fit, { once: true }); if (node.tagName === 'CANVAS') fit(); box.append(...[node, label && el('span', { className: 'tag', textContent: label })].filter(Boolean));
+  return el('figure', { className: 'film' }, box, el('div', { className: 'bar' }, b, bar));
+}
+// A film on the market. The first pictures come fast and spread out, so a weak connection still shows the whole movement.
+export function stream(id, count, cover, alt) {
+  const got = Array(count), img = el('img', { alt }), at = n => `/api/items/${id}/pictures/${n}`; img.src = at(cover); const order = [6, 3, 1].flatMap(k => Array.from({ length: Math.ceil(count / k) }, (_, i) => i * k)).filter((n, i, a) => a.indexOf(n) === i); let next = 0;
+  for (let i = 0; i < 4; i++) (async () => { while (next < order.length) { const n = order[next++]; try { const r = await fetch(at(n)); if (r.ok) got[n] = URL.createObjectURL(await r.blob()); } catch { await wait(800); } } })();
+  const f = player(img, count, n => { for (let d = 0; d < count; d++) { const u = got[n - d] || got[n + d]; if (u) { if (img.dataset.u !== u) { img.dataset.u = u; img.src = u; } return; } } }); f.firstChild.style.setProperty('--pic', `url(${at(cover)})`); return f;
 }
 export const watch = (urls, alt, label) => player(el('img', { id: 'flip', alt }), urls.length, n => { document.getElementById('flip') ? document.getElementById('flip').src = urls[n] : 0; }, label);
 export async function load(id, key, count, step) {
