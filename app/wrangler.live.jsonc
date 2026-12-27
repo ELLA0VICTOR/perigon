@@ -1,0 +1,10 @@
+// The real version, on Pi Mainnet. The test version is wrangler.jsonc.
+{
+  "name": "perigon",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/", "/a/*", "/v/*", "/api/*", "/ws/*", "/validation-key.txt"] },
+  "durable_objects": { "bindings": [ { "name": "CHECKS", "class_name": "Check" }, { "name": "FILMS", "class_name": "Film" }, { "name": "METER", "class_name": "Meter" }, { "name": "PAYMENTS", "class_name": "Payments" }, { "name": "LAB", "class_name": "Lab" } ] },
+  "migrations": [ { "tag": "v1", "new_sqlite_classes": ["Film", "Meter", "Payments", "Lab"] }, { "tag": "v2", "new_sqlite_classes": ["Check"] } ],
+  "vars": { "PI_NETWORK": "mainnet", "CHAIN": "https://api.mainnet.minepi.com", "FILMS_PER_DAY": "250", "ASKS_PER_DAY": "1000", "ASKS_PER_PHONE": "10", "ASKS_PER_NET": "300", "NOTES_PER_DAY": "500", "NOTES": "yes" }
+}

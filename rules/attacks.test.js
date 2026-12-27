@@ -1,0 +1,46 @@
+// Each test is something a cheat would try. Run: node --test
+import test from 'node:test'; import assert from 'node:assert/strict';
+import * as R from './rules.js';
+const H = 3600000, now = 2e12, uid = 'u1', W = 'GWALLET1', T = 'GAPP';
+const pay = (o = {}) => ({ identifier: 'pay1', direction: 'user_to_app', network: 'Pi Network', user_uid: uid, amount: 1, metadata: { kind: 'tick' }, from_address: W, to_address: T, status: { developer_completed: true, transaction_verified: true }, transaction: { txid: 'tx1', verified: true }, ...o });
+const tx = (o = {}) => ({ id: 'tx1', successful: true, memo: 'pay1', from: W, to: T, amount: '1.0000000', asset: 'native', ...o }), want = { id: 'pay1', uid, network: 'Pi Network' };
+const people = () => new R.People(), person = (o = {}) => ({ name: 'ada', joined: now - 100 * R.DAY, walletAt: now - 90 * R.DAY, tickUntil: now + R.DAY, ...o });
+const ask = (o = {}) => ({ asker: 'v', made: now - H, expires: now + H, contact: '+234 803 555 4471', amount: 350000, cur: 'NGN', ...o });
+const ans = (o = {}) => ({ at: now - 60000, contact: '4471', live: '', seen: false, code: { text: 'K7TX', made: now - 200000, filmed: now - 70000 }, typed: 'K7TX', tryNo: 1, person: person(), deviceAt: now - 80 * R.DAY, contactAt: now - 80 * R.DAY, ...o });
+const good = { checked: 9, others: 5, people: 14, biggest: { NGN: 400000 }, open: 0, problems: 0 };
+const deal = (o = {}) => ({ seller: 'ada', buyer: 'bola', checked: true, accepted: now - 10 * R.DAY, done: [now - 9 * R.DAY, now - 9 * R.DAY], amount: 20000, cur: 'NGN', ...o });
+const film = ({ n = 49, start = now, lag = 120, step = 165, light = 120 } = {}) => [{ start }, Array.from({ length: n }, (_, i) => ({ at: start + i * step + lag, light }))];
+const says = (o, buyer = 'v') => R.verdict(ask(), ans(o), buyer, good, now);
+
+test('an honest seller gets through', () => { assert.equal(R.tickPayment(pay(), tx(), want), ''); assert.equal(R.live(...film()), ''); assert.deepEqual(R.verdict(ask(), ans(), 'v', good, now), { level: 'known', say: 'live-and-checked', notes: [] }); });
+test('1. passes your link to a real seller who has the item', () => assert.equal(R.verdict(ask({ contact: '08099998890' }), ans(), 'v', good, now).say, 'different-person'));
+test('2. sends you an answer made for another buyer', () => assert.equal(R.verdict(ask(), ans(), 'someone-else', good, now).say, 'made-for-someone-else'));
+test('3. leaves the number box empty', () => assert.equal(R.verdict(ask(), ans({ contact: '' }), 'v', good, now).say, 'contact-not-given'));
+test('4. resets the app permission to lose a bad record', () => { const p = people(), a = p.signIn({ uid: 'u1', username: 'Ada' }, now).person, b = p.signIn({ uid: 'u2', username: 'ada' }, now).person; assert.equal(a, b); });
+test('5. ticks a second account with the same wallet', () => { const p = people(), a = p.signIn({ uid: 'u1', username: 'ada' }, now).person, b = p.signIn({ uid: 'u9', username: 'zed' }, now).person; assert.ok(p.tick(a, W, now).ok); assert.equal(p.tick(b, W, now).why, 'wallet-used-by-someone-else'); });
+test('6. swaps wallets, then hands the old wallet to a friend', () => { const p = people(), a = p.signIn({ uid: 'u1', username: 'ada' }, now).person, b = p.signIn({ uid: 'u9', username: 'zed' }, now).person; p.tick(a, W, now); assert.ok(p.tick(a, 'GWALLET2', now).changed); assert.equal(p.tick(b, W, now).ok, false); });
+test('7. pays on the test network, too little, or with another person\'s payment', () => { assert.equal(R.tickPayment(pay({ network: 'Pi Testnet' }), tx(), want), 'wrong-network'); assert.equal(R.tickPayment(pay({ amount: .01 }), tx(), want), 'wrong-amount'); assert.equal(R.tickPayment(pay({ user_uid: 'u2' }), tx(), want), 'someone-elses-payment'); });
+test('8. claims a payment the chain does not show', () => { assert.equal(R.tickPayment(pay(), null, want), 'not-on-chain'); assert.equal(R.tickPayment(pay(), tx({ from: 'GOTHER' }), want), 'chain-differs'); assert.equal(R.tickPayment(pay(), tx({ memo: 'x' }), want), 'chain-memo-differs'); });
+test('9. sends a ready-made video', () => { const [s, f] = film(); assert.equal(R.live(s, f.map((x, i) => ({ ...x, at: now + 8000 + i }))), 'too-late'); assert.equal(says({ typed: 'none' }).say, 'no-code'); });
+test('10. sends every picture in one go', () => { const [s, f] = film(); assert.notEqual(R.live(s, f.map((x, i) => ({ ...x, at: now + i }))), ''); assert.notEqual(R.live(s, f.map((x, i) => ({ ...x, at: now + (i < 2 ? i * 2000 : 6500 + i) }))), ''); });
+test('11. guesses the code before it exists', () => { let same = 0; const n = 200000, b = new Uint8Array(16); for (let i = 0; i < n; i++) { crypto.getRandomValues(b); if (R.newCode(b) === 'K7TX') same++; } console.log('   a film made with a guessed code matches', same, 'times in', n); assert.ok(same < 30); });
+test('12. re-films a video already used on another account', () => { const old = [{ who: 'ada', prints: ['0xF0F0F0F0F0F0F0F0', '0x123456789ABCDEF0', '0x1'] }]; assert.ok(R.seenBefore(['0xF0F0F0F0F0F0F0F1', '0x123456789ABCDEF1'], old, 'zed')); assert.equal(R.seenBefore(['0xF0F0F0F0F0F0F0F1', '0x123456789ABCDEF1'], old, 'ada'), false); });
+test('13. builds a record with one friend', () => { const d = Array.from({ length: 30 }, (_, i) => deal({ done: [now - (3 + i) * R.DAY, now - (3 + i) * R.DAY], accepted: now - (4 + i) * R.DAY })); assert.equal(R.record(d, 'ada', now).checked, 1); });
+test('14. builds a record with himself or with unknown phones', () => { const d = [deal({ buyer: 'ada' }), ...Array.from({ length: 20 }, (_, i) => deal({ buyer: 'guest:' + i, checked: false, amount: 9e6 }))], r = R.record(d, 'ada', now); assert.equal(r.checked, 0); assert.equal(r.others, 20); assert.deepEqual(r.biggest, {}); assert.ok(R.verdict(ask(), ans(), 'v', r, now).notes.includes('no-checked-deals-yet')); });
+test('15. many small deals, then one big one', () => { const d = Array.from({ length: 20 }, (_, i) => deal({ buyer: 'b' + i })), r = R.record(d, 'ada', now); assert.equal(r.checked, 20); assert.ok(R.verdict(ask(), ans(), 'v', r, now).notes.includes('much-bigger-than-before')); });
+test('16. a buyer who never agreed a deal cannot leave a mark', () => { const r = R.record([deal({ accepted: 0, problem: { at: now - 9 * R.DAY } })], 'ada', now); assert.equal(r.problems, 0); });
+test('17. an unknown phone cannot ruin a seller', () => { const r = R.record([deal({ buyer: 'guest:1', checked: false, done: [], problem: { at: now - 9 * R.DAY } })], 'ada', now); assert.equal(r.problems, 0); assert.equal(r.open, 1); });
+test('18. a problem waits 48 hours for the seller\'s side, and goes when both agree', () => { assert.equal(R.record([deal({ done: [], problem: { at: now - H } })], 'ada', now).problems, 0); assert.equal(R.record([deal({ done: [], problem: { at: now - 3 * R.DAY } })], 'ada', now).problems, 1); assert.equal(R.record([deal({ problem: { at: now - 3 * R.DAY, settled: true } })], 'ada', now).problems, 0); });
+test('19. rents a checked account', () => { const n = R.verdict(ask(), ans({ person: person({ walletAt: now - R.DAY }), deviceAt: now - H, contactAt: now - H }), 'v', good, now).notes; assert.deepEqual(n, ['new-wallet', 'new-phone', 'new-number']); });
+test('20. lets the tick run out', () => assert.equal(R.verdict(ask(), ans({ person: person({ tickUntil: now - 1 }) }), 'v', good, now).level, 'unknown'));
+test('21. pretends to be a bank, or types a tick into the name', () => { assert.equal(R.shopName('GT Bank ✅'), ''); assert.equal(R.shopName('Ada Phones ✔️'), 'Ada Phones'); assert.equal(R.shopName('V E R I F I E D Shop'), ''); assert.equal(R.shopName('Ｏｆｆｉｃｉａｌ store'), ''); });
+test('22. does not answer', () => assert.equal(R.verdict(ask({ expires: now - 1 }), null, 'v', good, now).say, 'no-answer'));
+test('23. sends the film made for one buyer to a second buyer', () => assert.equal(says({ code: { text: 'M4HA', made: now - 200000, filmed: now - 70000 }, typed: 'K7TX' }).say, 'wrong-code'));
+test('24. films after the code ran out, to win time for editing', () => { assert.equal(says({ code: { text: 'K7TX', made: now - 700000, filmed: now - 70000 } }).say, 'code-expired'); assert.equal(R.mayFilm({ made: now - 601000, tries: 0 }, now), 'code-expired'); assert.equal(R.mayFilm({ made: now - 599000, tries: 0 }, now), ''); });
+test('25. keeps filming until one looks right', () => { assert.equal(R.mayFilm({ made: now, tries: 3 }, now), 'no-tries-left'); assert.deepEqual(says({ tryNo: 3 }).notes, ['film-number-3']); });
+test('26. hopes the buyer skips the code', () => { const r = says({ typed: '' }); assert.equal(r.level, 'wait'); assert.equal(r.say, 'type-the-code'); });
+test('a tired buyer may type the code in small letters or with a space', () => assert.equal(says({ typed: 'k7 tx' }).level, 'known'));
+test('every code is 4 clear characters', () => { for (let i = 0; i < 2000; i++) assert.match(R.newCode(crypto.getRandomValues(new Uint8Array(64))), /^[ACEHJKMRTXY347]{4}$/); });
+// These two are NOT stopped. They are here so nobody forgets them.
+test('NOT STOPPED: ready-made pictures sent at the right speed pass live()', () => { const [s, f] = film(); assert.equal(R.live(s, f), ''); });
+test('NOT STOPPED: a skilled person who edits the right code into a film within ten minutes', () => assert.equal(says({}).level, 'known'));

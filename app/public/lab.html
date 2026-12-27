@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><meta name="theme-color" content="#F1F3F0">
+<title>Perigon test tools</title><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="preload" href="/font/instrument-sans.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header><a class="brand" href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="half-a" d="M12 3a9 9 0 0 0 0 18"/><path class="half-b" d="M12 3a9 9 0 0 1 0 18"/></svg>Perigon</a><span id="net"></span></header>
+<main>
+<section class="view" id="v-home"><a class="back" href="/" data-icon="back" aria-label="Back"></a><h2 tabindex="-1">Test tools</h2><p class="lead">Two tests of Pi itself. They work only inside Pi Browser.</p>
+  <nav><a href="#payment" data-icon="wallet"><span><b id="payRow">Pay 1 Pi</b><small>Does a payment work?</small></span></a><a href="#identity" data-icon="user"><span><b>See who signed in</b><small>Does Pi still know you later?</small></span></a></nav><p class="hint" id="where"></p></section>
+<section class="view" id="v-payment" hidden><a class="back" href="#" data-icon="back" aria-label="Back"></a>
+  <div id="payIntro"><h2 tabindex="-1" id="payTitle">Pay 1 Pi</h2><p class="lead" id="payNote"></p></div><div id="payOut" hidden></div><div class="act"><button id="pay">Sign in with Pi</button></div></section>
+<section class="view" id="v-identity" hidden><a class="back" href="#" data-icon="back" aria-label="Back"></a>
+  <div id="idIntro"><h2 tabindex="-1">Who signed in?</h2><p class="lead" id="idNote">Sign in, remove this app’s permission in Pi Browser, then sign in again. We compare the two.</p></div><div id="idOut" hidden></div><div id="walletOut" hidden></div>
+  <div class="act"><button id="signin">Sign in with Pi</button><button id="wallet" class="quiet" hidden>Ask Pi for the wallet address</button></div></section>
+</main>
+<script src="/lab.js" type="module"></script>
+</body>
+</html>
