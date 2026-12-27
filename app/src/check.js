@@ -1,4 +1,4 @@
-import { DurableObject } from 'cloudflare:workers'; import { live, newCode, mayFilm, codeSeen, match, verdict, record, ASK_HOURS, CODE_MINUTES, TRIES, READS } from '../../rules/rules.js'; import { lab } from './lab.js'; import { mask } from './short.js'; import { print } from './film.js'; import { last4 } from './words.js';
+import { DurableObject } from 'cloudflare:workers'; import { live, newCode, mayFilm, codeSeen, match, verdict, record, ASK_HOURS, CODE_MINUTES, TRIES, READS } from '../../rules/rules.js'; import { lab } from './lab.js'; import { mask } from './short.js'; import { print } from './film.js'; import { last4, badText, tidy } from './words.js'; import { book } from './book.js';
 const LEN = 8000, LATE = 4000, GREY = 72, MAX = 90, BIG = 300000, CLAIMS = 5, CODES = 5, KEEP_DAYS = 7;
 const hex = () => [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
 const no = why => ({ ok: false, why });
@@ -7,33 +7,43 @@ const no = why => ({ ok: false, why });
 export class Check extends DurableObject {
   constructor(ctx, env) { super(ctx, env); ctx.blockConcurrencyWhile(async () => { this.c = await ctx.storage.get('c') || null; }); }
   save() { return this.ctx.storage.put('c', this.c); }
-  async alarm() { this.over = true; try { this.ws?.close(1000, 'ended'); } catch {} this.c = null; await this.ctx.storage.deleteAlarm(); await this.ctx.storage.deleteAll(); }
+  // A film goes after 7 days. When both sides accepted a deal, two pictures stay 30 days and the note itself stays until
+  // 30 days after both tap Done, or 12 months when it was never finished.
+  async alarm() {
+    const c = this.c, d = c?.deal, now = Date.now(), DAY = 864e5; if (!d?.accepted) return this.wipe(); const end = d.done[0] && d.done[1] ? Math.max(...d.done) + 30 * DAY : d.accepted + 365 * DAY, half = d.accepted + 30 * DAY; if (now >= end) return this.wipe();
+    const last = c.film ? c.film.pictures - 1 : 0, keep = now >= half ? [] : [Math.round(last * .3), last].map(n => 'jpg:' + n); for (const p of ['jpg:', 'grey:']) await this.ctx.storage.delete([...(await this.ctx.storage.list({ prefix: p, limit: 128 })).keys()].filter(k => !keep.includes(k)));
+    c.stills = keep.map(k => +k.slice(4)); c.thin = true; await this.save(); await this.ctx.storage.setAlarm(now < half ? Math.min(half, end) : Math.min(end, now + 30 * DAY));
+  }
+  async wipe() { this.over = true; try { this.ws?.close(1000, 'ended'); } catch {} this.c = null; await this.ctx.storage.deleteAlarm(); await this.ctx.storage.deleteAll(); }
   state(now = Date.now()) { const c = this.c; return !c ? 'gone' : c.declined ? 'declined' : c.sent ? 'sent' : now > c.ask.expires ? 'expired' : 'open'; }
-  async ask({ id, item, amount, cur, contact, show }) {
-    if (this.c) return null; const now = Date.now(), key = hex(); this.c = { id, ask: { key, item, amount, cur, contact, show, made: now, expires: now + ASK_HOURS * 3600000 }, seller: null, claims: 0, code: null, codes: 0, tries: 0, live: 'not-filmed', film: null, sent: 0, declined: '', typed: '', reads: 0 };
+  async ask({ id, item, amount, cur, contact, show, want, buyer, checked }) {
+    if (this.c) return null; const now = Date.now(), key = hex(); this.c = { id, ask: { key, item, amount, cur, contact, show, want, buyer, checked, made: now, expires: now + ASK_HOURS * 3600000 }, seller: null, claims: 0, code: null, codes: 0, tries: 0, live: 'not-filmed', film: null, sent: 0, declined: '', typed: '', reads: 0 };
     await this.save(); await this.ctx.storage.setAlarm(now + (ASK_HOURS + 24) * 3600000); return { ok: true, id, key };
   }
   // What anyone with the link may see. Opening it changes nothing, because chat apps open links by themselves.
-  open(key) { const c = this.c, state = this.state(); if (state !== 'open') return { ok: true, state }; const { item, amount, cur, show } = c.ask, mine = !!c.seller && c.seller.key === key; return { ok: true, state, item, amount, cur, show, mine, filmed: mine && c.live === '' ? c.film : null, triesLeft: TRIES - c.tries }; }
+  open(key) { const c = this.c, state = this.state(), mine = !!c?.seller && c.seller.key === key; if (state !== 'open') return { ok: true, state, mine }; const { item, amount, cur, show, want } = c.ask; return { ok: true, state, item, amount, cur, show, want, kind: c.ask.contact.startsWith('@') ? 'name' : 'number', mine, filmed: mine && c.live === '' ? c.film : null, triesLeft: TRIES - c.tries }; }
   code() { const c = this.c; if (c.codes >= CODES) return false; c.codes++; c.code = { text: newCode(crypto.getRandomValues(new Uint8Array(64))), made: Date.now(), filmed: 0 }; c.live = 'not-filmed'; c.film = null; return true; }
-  give() { const c = this.c; return { ok: true, key: c.seller.key, code: c.code.text, until: c.code.made + CODE_MINUTES * 60000, now: Date.now(), triesLeft: TRIES - c.tries }; }
+  give() { const c = this.c; return { ok: true, key: c.seller.key, code: c.code.text, until: c.code.made + CODE_MINUTES * 60000, now: Date.now(), triesLeft: TRIES - c.tries, as: c.seller.name ? c.seller.username : '' }; }
   // The seller types their own number and gets a code. Until something is sent they may start again in another browser,
   // because chat apps often block the camera.
-  async claim({ contact }) {
-    const c = this.c; contact = last4(contact); if (this.state() !== 'open') return no(this.state()); if (match(contact, contact) !== 'same') return no('contact'); if (c.tries >= TRIES) return no('no-tries-left'); if (c.claims >= CLAIMS || !this.code()) return no('too-many');
-    this.stop(); c.claims++; c.seller = { key: hex(), contact }; await this.save(); return this.give();
+  // Someone signed in to Perigon does not type it again: it is fixed in their account, so a cheat cannot talk them into another one.
+  async claim({ contact, me }) {
+    const p = me ? await book(this.env).who(me) : null, c = this.c; contact = last4(contact); if (this.state() !== 'open') return no(this.state()); if (c.ask.want && p?.name !== c.ask.want) return no('not-you'); const at = c.ask.contact.startsWith('@'), kind = at ? 'handle' : 'digits';
+    if (p?.[kind]) contact = p[kind]; if (match(contact, contact) !== 'same' || contact.startsWith('@') !== at) return no('contact'); if (c.tries >= TRIES) return no('no-tries-left'); if (c.claims >= CLAIMS) return no('too-many'); if (p && !await this.env.METER.get(this.env.METER.idFromName('all')).add('seller-' + p.name, 1, 20)) return no('enough'); if (this.state() !== 'open') return no(this.state()); if (!this.code()) return no('too-many');
+    if (p && !p[kind]) await book(this.env).setContact(p.name, contact);
+    this.stop(); c.claims++; c.seller = { key: hex(), contact, ...(p ? { name: p.name, username: p.username, deviceAt: p.deviceAt, contactAt: p[kind + 'At'] || Date.now() } : {}) }; await this.save(); return this.give();
   }
   async fresh({ key }) { const c = this.c; if (this.state() !== 'open') return no(this.state()); if (!key || c.seller?.key !== key) return no('taken'); if (c.tries >= TRIES) return no('no-tries-left'); if (mayFilm({ made: c.code.made, tries: c.tries }, Date.now()) && !this.code()) return no('too-many'); await this.save(); return this.give(); }
   async decline({ key, why }) { const c = this.c; if (this.state() !== 'open') return no(this.state()); if (c.seller && c.seller.key !== key) return no('taken'); c.declined = why === 'report' ? 'report' : 'not-mine'; this.stop(); await this.save(); if (why === 'report') await lab(this.env).note('request reported', { item: c.ask.item, show: c.ask.show }); return { ok: true }; }
   async send({ key }) { const c = this.c, now = Date.now(); if (this.state() !== 'open') return no(this.state()); if (!key || c.seller?.key !== key) return no('taken'); if (c.live !== '') return no('not-filmed'); c.sent = now; await this.save(); await this.ctx.storage.setAlarm(now + KEEP_DAYS * 864e5); return { ok: true }; }
   // The buyer's side. rules.js decides what they are told. Pictures are held back until the numbers match.
-  answer() { const c = this.c; return c.sent ? { at: c.sent, contact: c.seller.contact, live: c.live, seen: false, code: c.code, typed: c.typed, tryNo: c.tries, person: null } : null; }
-  told(key) { const c = this.c, now = Date.now(); return verdict({ ...c.ask, asker: c.ask.key }, this.answer(), key || '', record([], '', now), now); }
-  view({ key }) {
+  answer(person) { const c = this.c, s = c.seller; return c.sent ? { at: c.sent, contact: c.seller.contact, live: c.live, seen: false, code: c.code, typed: c.typed, tryNo: c.tries, person: person || (s.name ? { name: s.name, tickUntil: 0 } : null), deviceAt: s.deviceAt || 0, contactAt: s.contactAt || 0 } : null; }
+  told(key, card) { const c = this.c, now = Date.now(); return verdict({ ...c.ask, asker: c.ask.key }, this.answer(card), key || '', card?.record || record([], '', now), now); }
+  async view({ key }) {
     if (!this.c) return { ok: true, state: 'gone' }; const c = this.c, now = Date.now(); if (key !== c.ask.key) return { ok: true, state: 'done', verdict: { level: 'stop', say: 'made-for-someone-else', notes: [] } };
-    const { item, amount, cur, show, made, expires } = c.ask, base = { ok: true, now, item, amount, cur, show, made, expires, sent: c.sent, filmed: c.code?.filmed || 0, tryNo: c.tries }; if (c.declined) return { ...base, state: 'done', verdict: { level: 'stop', say: c.declined === 'report' ? 'seller-refused' : 'not-theirs', notes: [] } };
-    const v = this.told(key); if (v.say === 'waiting') return { ...base, state: 'waiting', filming: !!c.seller }; if (v.say === 'type-the-code') return { ...base, state: 'read', pictures: c.film.pictures, readsLeft: READS - c.reads };
-    return { ...base, state: 'done', verdict: v, pictures: v.level === 'stop' ? 0 : c.film.pictures };
+    const { item, amount, cur, show, made, expires } = c.ask, base = { ok: true, now, item, amount, cur, show, want: c.ask.want, made, expires, sent: c.sent, filmed: c.code?.filmed || 0, tryNo: c.tries }; if (c.declined) return { ...base, state: 'done', verdict: { level: 'stop', say: c.declined === 'report' ? 'seller-refused' : 'not-theirs', notes: [] } };
+    const card = c.sent && c.seller.name ? await book(this.env).card(c.seller.name) : null, v = this.told(key, card); if (v.say === 'waiting') return { ...base, state: 'waiting', filming: !!c.seller }; if (v.say === 'type-the-code') return { ...base, state: 'read', pictures: c.film.pictures, readsLeft: READS - c.reads };
+    return { ...base, state: 'done', verdict: v, pictures: v.level === 'stop' || c.thin ? 0 : c.film.pictures, deal: v.level === 'stop' ? null : c.deal || null, ...(v.level === 'known' ? { who: card } : {}) };
   }
   // The buyer types what they see on the paper. One slip is allowed, because handwriting can be unclear.
   async read({ key, typed }) {
@@ -41,6 +51,21 @@ export class Check extends DurableObject {
     c.reads++; const again = said === 'wrong-code' && c.reads < READS; if (!again) c.typed = t; await this.save(); if (this.env.NOTES === 'yes') await lab(this.env).note('code read', { said: said || 'same', reads: c.reads, tryNo: c.tries }); return again ? { ok: true, again: true } : this.view({ key });
   }
   async picture(n, key) { const c = this.c; if (!c?.film || !key) return null; const seller = c.seller?.key === key, buyer = key === c.ask.key && c.sent && ['type-the-code', 'live-but-unknown', 'live-and-checked'].includes(this.told(key).say); return seller || buyer ? await this.ctx.storage.get('jpg:' + n) || null : null; }
+
+  // ---------- The deal note ----------
+  // The buyer writes it, the seller accepts it, and later both tap Done. Perigon never touches the money.
+  async side({ key, me }) { const c = this.c; if (!c?.sent || !key && !me) return -1; if (key === c.ask.key) return 0; if (key && key === c.seller.key) return 1; if (me && c.seller.name && (await book(this.env).who(me))?.name === c.seller.name) return 1; return -1; }
+  async deal(b) {
+    const side = await this.side(b), c = this.c, now = Date.now(); if (side < 0 || !c) return no('gone'); let d = c.deal; const act = b.act || 'see', say = () => { const t = tidy(b.text, 200); return t.length < 3 ? 'text' : badText(t) || t; };
+    const show = () => ({ ok: true, side, now, item: c.ask.item, amount: c.ask.amount, cur: c.ask.cur, show: c.ask.show, stills: c.stills || (d?.accepted ? [Math.round((c.film.pictures - 1) * .3), c.film.pictures - 1] : []), thin: !!c.thin, counts: !!(c.ask.checked && c.seller.name), seller: c.seller.name ? '@' + c.seller.username : '', deal: d || null }); if (act === 'see') return show();
+    if ((c.acts = (c.acts || 0) + 1) > 40) return no('too-many');
+    if (act === 'write' && side === 0) { if (d?.accepted) return no('accepted'); if (!['unknown', 'known'].includes(this.told(c.ask.key).level)) return no('gone'); const amount = Number(b.amount), by = Number(b.by); if (!(amount > 0 && amount < 1e12)) return no('price'); if (!(by > now - 864e5 && by < now + 120 * 864e5)) return no('day'); d = c.deal = { amount, by, made: now, accepted: 0, refused: 0, done: [0, 0], problem: null }; }
+    else if (!d) return no('no-deal'); else if (act === 'accept' && side === 1) { if (d.accepted) return show(); if (d.refused || b.made !== d.made) return no('changed'); d.accepted = now; await this.ctx.storage.setAlarm(Math.max(c.sent + KEEP_DAYS * 864e5, now + 864e5)); }
+    else if (act === 'refuse' && side === 1 && !d.accepted) d.refused = now; else if (!d.accepted) return no('not-accepted');
+    else if (act === 'done' && !(d.problem && !d.problem.settled)) d.done[side] ||= now; else if (act === 'problem' && side === 0 && !d.done[0] && !d.problem) { const t = say(); if (['text', 'words', 'link', 'number'].includes(t)) return no(t); d.problem = { at: now, text: t, reply: '', replyAt: 0, settled: 0 }; }
+    else if (act === 'reply' && side === 1 && d.problem && !d.problem.reply) { const t = say(); if (['text', 'words', 'link', 'number'].includes(t)) return no(t); d.problem.reply = t; d.problem.replyAt = now; } else if (act === 'settle' && side === 0 && d.problem) { d.problem.settled ||= now; d.done[0] ||= now; } else return no('not-now');
+    await this.save(); if (d.accepted) await book(this.env).deal({ id: c.id, seller: c.seller.name || 'guest:' + c.id, buyer: c.ask.buyer, checked: c.ask.checked, item: c.ask.item, amount: d.amount, cur: c.ask.cur, by: d.by, accepted: d.accepted, done: d.done, problem: d.problem }); return show();
+  }
 
   // ---------- Filming ----------
   stop() { this.turn = (this.turn || 0) + 1; this.over = true; try { this.ws?.close(1000, 'stopped'); } catch {} }

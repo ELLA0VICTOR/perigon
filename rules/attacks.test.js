@@ -39,6 +39,7 @@ test('23. sends the film made for one buyer to a second buyer', () => assert.equ
 test('24. films after the code ran out, to win time for editing', () => { assert.equal(says({ code: { text: 'K7TX', made: now - 700000, filmed: now - 70000 } }).say, 'code-expired'); assert.equal(R.mayFilm({ made: now - 601000, tries: 0 }, now), 'code-expired'); assert.equal(R.mayFilm({ made: now - 599000, tries: 0 }, now), ''); });
 test('25. keeps filming until one looks right', () => { assert.equal(R.mayFilm({ made: now, tries: 3 }, now), 'no-tries-left'); assert.deepEqual(says({ tryNo: 3 }).notes, ['film-number-3']); });
 test('26. hopes the buyer skips the code', () => { const r = says({ typed: '' }); assert.equal(r.level, 'wait'); assert.equal(r.say, 'type-the-code'); });
+test('27. copies an honest seller\'s page link and answers in their place', () => { const a = ask({ want: 'ada' }); assert.equal(R.verdict(a, ans(), 'v', good, now).level, 'known'); assert.equal(R.verdict(a, ans({ person: person({ name: 'zed' }) }), 'v', good, now).say, 'not-that-seller'); assert.equal(R.verdict(a, ans({ person: null }), 'v', good, now).say, 'not-that-seller'); });
 test('a tired buyer may type the code in small letters or with a space', () => assert.equal(says({ typed: 'k7 tx' }).level, 'known'));
 test('every code is 4 clear characters', () => { for (let i = 0; i < 2000; i++) assert.match(R.newCode(crypto.getRandomValues(new Uint8Array(64))), /^[ACEHJKMRTXY347]{4}$/); });
 // These two are NOT stopped. They are here so nobody forgets them.

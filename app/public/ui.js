@@ -20,9 +20,11 @@ export const button = (text, onclick, { quiet, name, type = 'button' } = {}) => 
 export const linkButton = (text, href, quiet) => el('a', { className: 'button' + (quiet ? ' quiet' : ''), href, textContent: text });
 export const act = (...kids) => el('div', { className: 'act' }, ...kids);
 export const rows = list => el('ul', { className: 'rows' }, list.map(([name, big, small]) => el('li', {}, icon(name), el('span', {}, el('b', { textContent: big }), small && el('small', { textContent: small })))));
+// Rows that open something: [address, big, small, press].
+export const nav = list => el('nav', {}, list.map(([href, big, small, press]) => el(press ? 'button' : 'a', press ? { type: 'button', className: 'row', onclick: press } : { href }, el('span', {}, el('b', { textContent: big }), small && el('small', { textContent: small })), icon('next'))));
 export const lines = list => el('dl', { className: 'lines' }, list.map(([a, b]) => el('div', {}, el('dt', { textContent: a }), el('dd', { textContent: String(b) }))));
 export const more = (text, ...kids) => el('details', {}, el('summary', {}, text, icon('down')), ...kids);
-export const field = (label, input, hint) => { const p = el('p', { className: 'hint', textContent: hint || '' }); p.setAttribute('role', 'status'); input.id ||= 'f' + Math.random().toString(36).slice(2); const f = el('div', { className: 'field' }, el('label', { htmlFor: input.id, textContent: label }), input, p); f.wrong = text => { p.textContent = text; f.classList.add('bad'); (input.matches('input') ? input : input.querySelector('input'))?.focus(); }; input.addEventListener('input', () => { if (f.classList.contains('bad')) { f.classList.remove('bad'); p.textContent = hint || ''; } }); return f; };
+export const field = (label, input, hint) => { const p = el('p', { className: 'hint', textContent: hint || '' }); p.setAttribute('role', 'status'); input.id ||= 'f' + Math.random().toString(36).slice(2); const f = el('div', { className: 'field' }, el('label', { htmlFor: input.id, textContent: label }), input, p); f.wrong = text => { p.textContent = text; f.classList.add('bad'); (input.matches('input,textarea') ? input : input.querySelector('input'))?.focus(); }; input.addEventListener('input', () => { if (f.classList.contains('bad')) { f.classList.remove('bad'); p.textContent = hint || ''; } }); return f; };
 export async function copy(text, b, said = 'Copied') { let ok = true; try { await navigator.clipboard.writeText(text); } catch { const t = el('textarea', { value: text, className: 'away' }); document.body.append(t); t.select(); try { ok = document.execCommand('copy'); } catch { ok = false; } t.remove(); } const s = b.querySelector('span'), was = b.dataset.was ||= s.textContent; s.textContent = ok ? said : 'Hold the text to copy it'; setTimeout(() => s.textContent = was, 2200); return ok; }
 
 // Talks to the server. No answer is an answer too: 'offline'.
@@ -31,7 +33,7 @@ export async function post(path, body, key) { try { const r = await fetch(path, 
 // What this browser remembers. The keys here are what make a film open only for the person who asked.
 const mem = {}; export const saved = { ok: true, get(k, or) { try { return JSON.parse(localStorage.getItem('perigon.' + k)) ?? or; } catch { return mem[k] ?? or; } }, set(k, v) { mem[k] = v; try { localStorage.setItem('perigon.' + k, JSON.stringify(v)); } catch { this.ok = false; } } };
 export const device = () => { let d = saved.get('device'); if (!/^[a-f0-9]{32}$/.test(d || '')) saved.set('device', d = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('')); return d; };
-export const asks = () => saved.get('asks', []).filter(a => Date.now() - a.made < 8 * 864e5);
+export const asks = () => saved.get('asks', []).filter(a => Date.now() - a.made < (a.deal ? 400 : 8) * 864e5);
 export const money = (n, cur) => cur === 'Pi' ? `${(+n).toLocaleString('en')} Pi` : `${cur} ${(+n).toLocaleString('en')}`;
 export const ago = ms => { const m = Math.max(1, Math.round(ms / 60000)), h = Math.round(m / 60), d = Math.round(h / 24); return m < 60 ? `${m} minute${m > 1 ? 's' : ''} ago` : h < 24 ? `${h} hour${h > 1 ? 's' : ''} ago` : `${d} day${d > 1 ? 's' : ''} ago`; };
 

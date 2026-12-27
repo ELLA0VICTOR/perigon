@@ -99,11 +99,13 @@ export function record(deals, seller, now) {
 }
 
 // --- 7. What the buyer is told. Worst news first. Never "safe". ---
-// ask: { asker, made, expires, contact, amount, cur, sellerOpened }
+// ask: { asker, made, expires, contact, amount, cur, want }, want: the seller's name when the buyer asked from a seller's own page
 // ans: { at, contact, live, seen, code, typed, tryNo, person, deviceAt, contactAt } or null
 export function verdict(ask, ans, viewer, rec, now) {
   if (viewer !== ask.asker) return { level: 'stop', say: 'made-for-someone-else', notes: [] };
   if (!ans) return now > ask.expires ? { level: 'stop', say: 'no-answer', notes: [] } : { level: 'wait', say: 'waiting', notes: [] };
+  // Anyone can copy a seller's page link, so a request made from it can be answered by that seller only.
+  if (ask.want && ans.person?.name !== ask.want) return { level: 'stop', say: 'not-that-seller', notes: [] };
   const m = match(ask.contact, ans.contact);
   if (m !== 'same') return { level: 'stop', say: m === 'different' ? 'different-person' : 'contact-not-given', notes: [] };
   if (ans.live) return { level: 'stop', say: 'not-live', notes: [ans.live] };

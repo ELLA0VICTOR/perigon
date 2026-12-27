@@ -42,7 +42,7 @@ export class Lab extends DurableObject {
   // On Mainnet it touches only the old Stage 1 films, never a real person's request.
   async wipe() {
     const table = this.sql.exec('SELECT COUNT(*) n FROM films').one().n || this.env.PI_NETWORK === 'mainnet' ? 'films' : 'checks', at = table === 'films' ? this.env.FILMS : this.env.CHECKS, ids = this.sql.exec(`SELECT id FROM ${table} LIMIT 40`).toArray().map(r => r.id);
-    await Promise.all(ids.map(async id => { const o = at.get(at.idFromName(id)); await (table === 'films' ? o.wipe() : o.alarm()); this.sql.exec(`DELETE FROM ${table} WHERE id = ?`, id); }));
+    await Promise.all(ids.map(async id => { const o = at.get(at.idFromName(id)); await o.wipe(); this.sql.exec(`DELETE FROM ${table} WHERE id = ?`, id); }));
     return { deleted: ids.length, left: this.results().pictures };
   }
 }
