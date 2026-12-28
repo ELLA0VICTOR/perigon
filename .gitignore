@@ -1,0 +1,13 @@
+# Only the app, its rules, its pictures and these pages belong in the repository.
+/*
+!/app/
+!/rules/
+!/media/
+!/README.md
+!/LICENSE
+!/.gitignore
+node_modules/
+.wrangler/
+.dev.vars*
+!.dev.vars.example
+*.log
