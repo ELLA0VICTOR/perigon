@@ -1,5 +1,5 @@
 // One item on the wall. It shows a real picture from its film, and moves only when it is the one being looked at.
-import { el, clock, leftWords } from './ui.js'; import { paint, SAMPLES } from './scene.js';
+import { el, clock, leftWords, tick } from './ui.js'; import { paint, SAMPLES } from './scene.js';
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches, hover = matchMedia('(hover:hover)').matches, thrift = navigator.connection?.saveData;
 export const sampleOf = i => SAMPLES.find(s => s.id === i.id);
 // A moving picture of an item: { node, play(), rest() }. Films from the market use six of their own pictures.
@@ -12,6 +12,6 @@ export function motion(i, w, h) {
 const seen = new Map(); let best = null;
 const look = 'IntersectionObserver' in window && !hover ? new IntersectionObserver(es => { for (const e of es) seen.set(e.target, e.isIntersecting ? e : null); let near = null, d = 1e9; for (const [t, e] of seen) { if (!t.isConnected) { seen.delete(t); continue; } if (!e) continue; const m = Math.abs(e.boundingClientRect.top + e.boundingClientRect.height / 2 - innerHeight / 2); if (m < d) { d = m; near = t; } } if (near !== best) { best?.live.rest(); best = near; const me = near; setTimeout(() => { if (best === me) me?.live.play(); }, 500); } }, { threshold: [.4, .7, .95], rootMargin: '-12% 0px -18% 0px' }) : null;
 export function paintTile(i, now, wide) {
-  const m = motion(i, wide ? 760 : 480, wide ? 520 : 600), left = i.until - now, sample = !!sampleOf(i), a = el('a', { className: 'tile' + (wide ? ' wide' : ''), href: '/i/' + i.id }, el('div', { className: 'pic' }, m.node, el('span', { className: 'left' }, clock(left), el('span', { textContent: leftWords(left) })), sample && el('span', { className: 'mark', textContent: 'Sample' })), el('div', { className: 'cap' }, el('b', { textContent: `${(+i.amount).toLocaleString('en')} Pi` }), el('span', { textContent: i.item }), el('small', { textContent: i.place })));
+  const m = motion(i, wide ? 760 : 480, wide ? 520 : 600), left = i.until - now, sample = !!sampleOf(i), a = el('a', { className: 'tile' + (wide ? ' wide' : ''), href: '/i/' + i.id }, el('div', { className: 'pic' }, m.node, el('span', { className: 'left' }, clock(left), el('span', { textContent: leftWords(left) })), sample && el('span', { className: 'mark', textContent: 'Sample' })), el('div', { className: 'cap' }, el('b', { textContent: `${(+i.amount).toLocaleString('en')} Pi` }), el('span', { textContent: i.item }), !sample && wide !== undefined && el('small', { className: 'by' }, el('span', { textContent: i.seller.shop || '@' + i.seller.username }), i.seller.mark && tick()), el('small', { textContent: i.place })));
   a.live = m; if (hover) { a.onmouseenter = a.onfocus = () => m.play(); a.onmouseleave = a.onblur = () => m.rest(); } else look?.observe(a); return a;
 }

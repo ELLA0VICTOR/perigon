@@ -82,6 +82,12 @@ export class Book extends DurableObject {
     const t = this.rules(name, wallet, r => { const s = r.signIn({ uid, username }, now); if (!s.ok) return s; const p = s.person; p.username = username; const fresh = p.tickUntil < now, x = r.tick(p, wallet, now); if (x.ok && fresh) p.tickSince = now; return { ...x, until: p.tickUntil }; }), out = { tick: t.ok, tickWhy: t.why || '', until: t.until };
     this.sql.exec('INSERT INTO paid VALUES (?, ?, ?)', id, name, JSON.stringify(out)); return out;
   }
+  // Empties the market, the waiting requests and the deals of the test site, 40 at a time. Accounts, wallets and blue ticks stay.
+  async fresh() {
+    if (this.env.PI_NETWORK === 'mainnet') return no('only-on-the-test-site'); const ids = this.sql.exec('SELECT id FROM item UNION SELECT id FROM inbox UNION SELECT id FROM deal LIMIT 40').toArray().map(r => r.id);
+    await Promise.all(ids.map(async id => { await this.env.CHECKS.get(this.env.CHECKS.idFromName(id)).wipe(); for (const t of ['item', 'inbox', 'deal']) this.sql.exec(`DELETE FROM ${t} WHERE id = ?`, id); this.sql.exec('DELETE FROM report WHERE item = ?', id); }));
+    return { ok: true, deleted: ids.length, left: this.one('SELECT (SELECT COUNT(*) FROM item) + (SELECT COUNT(*) FROM inbox) + (SELECT COUNT(*) FROM deal) n').n };
+  }
   // Each request keeps its own deal. The book holds a copy, so the record can be counted.
   deal(d) { this.sql.exec('INSERT OR REPLACE INTO deal VALUES (?, ?, ?, ?)', d.id, d.seller, d.buyer, JSON.stringify(d)); if (Math.random() < .02) for (const r of this.sql.exec('SELECT id, json FROM deal').toArray()) { const x = JSON.parse(r.json); if (Date.now() - x.accepted > 366 * DAY) this.sql.exec('DELETE FROM deal WHERE id = ?', r.id); } }
 }

@@ -53,7 +53,7 @@ export default {
     if (path.startsWith('/api/admin/') && post) {
       if (!env.ADMIN_KEY || !await same(req.headers.get('x-admin-key') || '', env.ADMIN_KEY.trim())) return json({ error: 'Not found' }, 404);
       if (path === '/api/admin/results') return json(await lab(env).results()); if (path === '/api/admin/film') { const b = await req.json().catch(() => ({})); return /^[a-f0-9]{32}$/.test(b.id || '') ? json(await check(env, b.id).replay()) : json({ error: 'Bad request' }, 400); }
-      if (path === '/api/admin/wipe') return json(await lab(env).wipe());
+      if (path === '/api/admin/wipe') return json(await lab(env).wipe()); if (path === '/api/admin/fresh') return json(await book(env).fresh());
     }
     if (path.startsWith('/api/pi/') && post) {
       if (!env.PI_NETWORK_API_KEY) return json({ ok: false, why: 'Pi payments are not switched on yet.' }, 503);

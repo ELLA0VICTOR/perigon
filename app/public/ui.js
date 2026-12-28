@@ -9,11 +9,17 @@ export const words = e => e instanceof Error || e?.message ? `${e.name || 'Error
 const half = (x, turn, r) => `M${x} 6A54 54 0 0 ${turn} ${x} 114V${60 + r}A${r} ${r} 0 0 ${1 - turn} ${x} ${60 - r}Z`;
 export const ring = (you, seller, cls = '', r = 39) => draw(`<svg viewBox="0 0 120 120" class="ring2 ${cls}" aria-hidden="true"><path class="you ${you ? 'full' : ''}" d="${half(58, 0, r)}"/><path class="them ${seller ? 'full' : ''}" d="${half(62, 1, r)}"/></svg>`);
 
+// The blue tick: this seller paid 1 Pi from a Pi wallet, and the 30 days are not over. Our own shape: twelve waves, like the hours of a clock.
+const WAVES = Array.from({ length: 97 }, (_, i) => { const a = i / 96 * Math.PI * 2, d = 10.7 + .75 * Math.cos(12 * a); return (i ? 'L' : 'M') + (12 + d * Math.sin(a)).toFixed(2) + ' ' + (12 - d * Math.cos(a)).toFixed(2); }).join('');
+export const tick = (cls = '') => draw(`<svg viewBox="0 0 24 24" class="tick ${cls}" role="img" aria-label="Blue tick: paid with a Pi wallet"><path class="wave" d="${WAVES}Z"/><path class="yes" pathLength="1" d="M7.5 12.5l3.1 3.1 6-6.6"/></svg>`);
+// A name with its tick. The tick never falls alone onto the next line.
+export const named = (text, on) => { if (!on) return [text]; const i = text.lastIndexOf(' ') + 1; return [text.slice(0, i), el('span', { className: 'nw' }, text.slice(i), tick())]; };
+
 // The same mark with the item inside it. In a deal the two halves are the two people, and the circle closes when both agree.
 export const faced = (pic, you, seller, cls = '') => { const s = el('div', { className: 'faced ' + cls }, pic, ring(you, seller, '', 48)); pic?.ready?.catch(() => pic.remove()); return s; };
 const faces = new Map(); export const picOf = (id, key = '', me = '') => { const i = el('img', { alt: '' }), old = faces.get(id); if (old) { i.src = old; return i; } i.ready = fetch(`/api/checks/${id}/pictures/99`, { headers: { 'x-key': key, 'x-me': me } }).then(async r => { if (r.status !== 200) throw Error('none'); const u = URL.createObjectURL(await r.blob()); faces.set(id, u); i.src = u; }); return i; };
 // The item a page is about, in one line.
-export const thing = (src, name, small) => el('div', { className: 'thing' }, el('img', { src, alt: '' }), el('span', {}, el('b', { textContent: name }), el('small', { textContent: small })));
+export const thing = (src, name, small) => el('div', { className: 'thing' }, el('img', { src, alt: '' }), el('span', {}, el('b', { textContent: name }), el('small', {}, small)));
 
 // One task per screen. The name is only for tests and styling.
 const TABS = { home: 'market', 'ask-1': 'ask', seller: 'me', door: 'me', board: 'me', deals: 'deals', shop: 'market' };

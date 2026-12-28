@@ -123,3 +123,9 @@ body[data-screen=item]>header{display:flex}.item{display:grid;grid-template-colu
 
 /* A pressed picture grows into the film, and goes back to its place. */
 .show .screen{view-transition-name:film}::view-transition-group(film){animation-duration:.42s;animation-timing-function:var(--ease);overflow:hidden}::view-transition-old(film),::view-transition-new(film){width:100%;height:100%;object-fit:cover}::view-transition-old(root),::view-transition-new(root){animation-duration:.24s}
+
+/* The blue tick. Blue is used here and nowhere else. */
+.tick{display:inline-block;width:.86em;height:.86em;vertical-align:-.07em;margin-left:.2em;flex:none;overflow:visible}.tick .wave{fill:#1F6FEB;stroke:none}.tick .yes{stroke:#fff;stroke-width:2.4}.nw{display:inline!important;white-space:nowrap}
+small .tick,.by .tick{width:1.05em;height:1.05em;vertical-align:-.16em}.by{display:flex;align-items:center}.cap .by span{color:var(--ink)}.tick.large{width:52px;height:52px;margin:0}.tick.big{display:block;width:104px;height:104px;margin:0 0 24px}.person .tick{width:1.05em;height:1.05em;vertical-align:-.15em}
+.preview{display:grid;gap:3px;margin-top:22px;padding:18px 20px;border:1px solid var(--line);border-radius:var(--round);background:var(--card)}.preview b{font-size:28px;line-height:1.15;letter-spacing:-.035em;overflow-wrap:anywhere}
+.pop .wave{transform-origin:12px 12px;animation:pop .5s cubic-bezier(.2,1.5,.4,1) backwards}.pop .yes{stroke-dasharray:1;animation:write .32s .34s var(--ease) backwards}@keyframes pop{from{transform:scale(.2) rotate(-60deg);opacity:0}}@keyframes write{from{stroke-dashoffset:1}}
