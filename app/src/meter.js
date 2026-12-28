@@ -5,8 +5,8 @@ export class Meter extends DurableObject {
     const key = kind + ':' + new Date().toISOString().slice(0, 10), used = (await this.ctx.storage.get(key)) || 0;
     if (used + n > max) return false;
     await this.ctx.storage.put(key, used + n);
-    if (!used) await this.ctx.storage.setAlarm(Date.now() + 2 * 864e5);
+    if (!used && !await this.ctx.storage.getAlarm()) await this.ctx.storage.setAlarm(Date.now() + 864e5);
     return true;
   }
-  async alarm() { const today = new Date().toISOString().slice(0, 10); for (const k of (await this.ctx.storage.list()).keys()) if (!k.endsWith(today)) await this.ctx.storage.delete(k); }
+  async alarm() { const today = new Date().toISOString().slice(0, 10); let left = 0; for (const k of (await this.ctx.storage.list()).keys()) k.endsWith(today) ? left++ : await this.ctx.storage.delete(k); if (left) await this.ctx.storage.setAlarm(Date.now() + 864e5); }
 }

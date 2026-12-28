@@ -19,7 +19,7 @@ export class Till {
   approve(id, me) { return this.next(async () => {
     const { store, pi, network } = this.d, p = await pi.get(id), bad = problem(p, { id, network }); if (bad) return no(bad);
     if (p.user_uid !== me.uid) return no('This payment belongs to someone else');
-    const wrong = p.from_address && this.d.mayPay ? await this.d.mayPay({ username: me.username, wallet: p.from_address }) : ''; if (wrong) return no(wrong);
+    const wrong = this.d.mayPay ? await this.d.mayPay({ username: me.username, wallet: p.from_address || '' }) : ''; if (wrong) return no(wrong);
     await store.put('rec', { ...(await store.get('rec')), uid: me.uid, username: me.username });
     if (!p.status.developer_approved) { const a = await pi.approve(id); if (!a?.status?.developer_approved) return no('Pi did not accept the approval'); }
     return { ok: true };

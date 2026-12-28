@@ -19,7 +19,8 @@ export class Lab extends DurableObject {
   }
   before(col, v) { if (!v) return null; const r = this.sql.exec(`SELECT COUNT(*) n, MIN(at) first FROM seen WHERE ${{ name: 'name', uid: 'uid', wallet: 'wallet' }[col]} = ?`, v).one(); return { times: r.n, first: r.first }; }
   number(name) { return 'person ' + (1 + [...new Set(this.sql.exec('SELECT name FROM seen ORDER BY rowid').toArray().map(r => r.name))].indexOf(name)); }
-  note(kind, o) { this.sql.exec('INSERT INTO log VALUES (?, ?, ?)', Date.now(), kind, mask(JSON.stringify(o)).slice(0, 12000)); }
+  // On Mainnet (NOTES is not "yes") nothing is written down except whether a payment was confirmed, with 6 letters of the wallet.
+  note(kind, o) { if (this.env.NOTES !== 'yes' && kind !== 'tickPayment') return; this.sql.exec('INSERT INTO log VALUES (?, ?, ?)', Date.now(), kind, mask(JSON.stringify(o)).slice(0, 12000)); }
   signIn({ uid, username, where }) {
     const now = Date.now(), name = String(username || '').toLowerCase(), r = this.people(p => p.signIn({ uid, username }, now)); if (!r.ok) return r;
     const out = { ok: true, name: this.before('name', name), uid: this.before('uid', uid), wallet: r.person.wallet, uids: r.person.uids.length };
