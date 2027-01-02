@@ -40,6 +40,8 @@
 
 ## For judges
 
+> **App not opening?** Your internet provider may be blocking its address (workers.dev). Try another network, or the free 1.1.1.1 app by Cloudflare. The video shows the full app working.
+
 ### See it in one minute, in any browser
 
 No Pi Browser, account, wallet or second person needed.
